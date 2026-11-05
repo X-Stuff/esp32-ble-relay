@@ -29,6 +29,11 @@ home automation box that only talks TCP.
 - First setup over its own WiFi access point, no serial cable needed after the
   first flash.
 - Runs on a plain ESP32 with 4 MB flash, no PSRAM.
+- Can run from a lithium-ion cell, on a board with a battery connector. The
+  page shows the voltage and the charge left. When the cell is empty (3.0 V)
+  the relay stops and sleeps. Every minute it wakes up, blinks three times
+  and sleeps again, until the cell is charged or the board runs on USB
+  without a battery.
 
 ## What it does not do
 

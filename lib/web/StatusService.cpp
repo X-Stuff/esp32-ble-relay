@@ -9,7 +9,7 @@
 #include <esp_timer.h>
 #include <profiler.h>
 
-#include "BatteryMonitor.h"
+#include "Battery.h"
 #include "BleAddress.h"
 #include "BleConnectionManager.h"
 #include "BleDeviceBase.h"
@@ -81,7 +81,7 @@ void StatusService::writeDevice(JsonObject& device, const WifiLink& link) const
 	device["heap_free"] = ESP.getFreeHeap();
 	device["heap_min_free"] = ESP.getMinFreeHeap();
 	device["heap_largest"] = ESP.getMaxAllocHeap();
-	device["battery_mv"] = BatteryMonitor::millivolts();
+	device["battery_mv"] = Battery::millivolts();
 
 	// the address BLE connects and scans use; "" while NimBLE does not run
 	const std::optional<BleAddress>& own = relays.ownAddress();

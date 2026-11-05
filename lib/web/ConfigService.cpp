@@ -10,7 +10,7 @@
 #include <ArduinoJson.h>
 #include <ESPAsyncWebServer.h>
 
-#include "BatteryMonitor.h"
+#include "Battery.h"
 #include "ConfigStore.h"
 #include "DeviceConfig.h"
 #include "JsonMembers.h"
@@ -278,7 +278,7 @@ void ConfigService::handleDeviceGet(AsyncWebServerRequest* request) const
 	doc["log_level"] = logLevelName(device.logLevel());
 	doc["heartbeat_s"] = device.heartbeatS();
 	doc["battery_scale_ppm"] = device.batteryScalePpm();
-	doc["battery_mv"] = BatteryMonitor::millivolts();
+	doc["battery_mv"] = Battery::millivolts();
 
 	JsonArray levels = doc["levels"].to<JsonArray>();
 
@@ -362,9 +362,9 @@ void ConfigService::handleBattery(AsyncWebServerRequest* request, JsonVariant& j
 
 	if (actual != 0)
 	{
-		const uint32_t measured = BatteryMonitor::uncalibratedMillivolts();
+		const uint32_t measured = Battery::uncalibratedMillivolts();
 
-		if (measured < BatteryMonitor::kNoBatteryBelowMv)
+		if (measured < Battery::kPresentFromMv)
 		{
 			sendError(request, 409, "no battery: the relay measures " + std::to_string(measured) + " mV");
 			return;
@@ -383,7 +383,7 @@ void ConfigService::handleBattery(AsyncWebServerRequest* request, JsonVariant& j
 		},
 		[scalePpm]
 		{
-			BatteryMonitor::setScale(scalePpm);
+			Battery::setScale(scalePpm);
 		});
 }
 

@@ -108,9 +108,15 @@
 #define HEARTBEAT_MS 1000
 #endif
 
-// the battery: one reading of its pin per update, the voltage the mean of the last BatteryMonitor::kSamples
+// the battery: one reading of its pin per update, the voltage the mean of the last Battery::kSamples
 #ifndef BATTERY_UPDATE_MS
 #define BATTERY_UPDATE_MS 50
+#endif
+
+// how long the relay sleeps with an empty battery, seconds. After the sleep it reads the battery, blinks three times and sleeps
+// again, until the battery is back at Battery::kMinOperatingMv or there is no battery
+#ifndef LOW_BATTERY_SLEEP_S
+#define LOW_BATTERY_SLEEP_S 60
 #endif
 
 // the setup portal's scan

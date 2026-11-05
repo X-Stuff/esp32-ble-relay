@@ -148,7 +148,7 @@ lines with mature Arduino libraries.
 |---|---|
 | Board | TZT "ESP32 LOLIN32" clone with the LOLIN32 Lite layout: ESP32-D0WDQ6-V3 (revision v3.1), dual core 240 MHz, 40 MHz crystal, 4 MB flash, no PSRAM. Board id `lolin32_lite`, env `TZT-ESP32-Lite` |
 | LED | GPIO22, active-low: `-D LED_GPIO=22 -D LED_ACTIVE_LOW=1` in the board's env. The blue LED by the LiPo connector is the charger's CHRG output, not on a GPIO; it blinks whenever USB is present without a battery |
-| Battery | Optional: battery plus, 100 k, GPIO34, 100 k, GND, 100 nF across the lower resistor: `-D BATTERY_GPIO=34 -D BATTERY_DIVIDER_TOP_KOHM=100 -D BATTERY_DIVIDER_BOTTOM_KOHM=100`; without `BATTERY_GPIO` no battery. `BatteryMonitor` reads the pin (11 dB, `analogReadMilliVolts`) every `BATTERY_UPDATE_MS` on the application thread; the voltage is the mean of the last `kSamples` through the divider, times `device.battery_scale_ppm`; below `kNoBatteryBelowMv` it reads as no battery; a debug line every `kLogPeriodMs` |
+| Battery | Optional: battery plus, 100 k, GPIO34, 100 k, GND, 100 nF across the lower resistor: `-D BATTERY_GPIO=34 -D BATTERY_DIVIDER_TOP_KOHM=100 -D BATTERY_DIVIDER_BOTTOM_KOHM=100`; without `BATTERY_GPIO` no battery. `Battery` reads the pin (11 dB, `analogReadMilliVolts`) every `BATTERY_UPDATE_MS` on the application thread; the voltage is the mean of the last `kSamples` through the divider, times `device.battery_scale_ppm`; a debug line every `kLogPeriodMs`. The battery is optional: below `kPresentFromMv` (2.5 V) the reading is no battery, 0 (the chip stops near 2.6 V, so the board is on USB, with no battery or a dead one; on this board the connector without a battery reads about 5 V from USB through the charger; both run). `Battery` also says when the relay must sleep: a battery below `kEmptyBelowMv` (3.0 V) is empty. When it stays so for `kEmptyForMs` without a break, the application thread writes a log line, blinks the LED three times (`Blink5Hz` for 600 ms) and puts the chip into deep sleep for `LOW_BATTERY_SLEEP_S`. The wake-up is a reset: `setup()` reads the battery before the radios start and sleeps again below `kMinOperatingMv` (3.2 V; a cell that read 3.0 V under load reads about 0.1 V more at rest, so from 3.0 V it would start, go down and sleep again every minute). Any other reset (power-on, the button, a restart from the page) starts from `kEmptyBelowMv`, the voltage the running relay stops at; the reset reason tells them apart. The charge estimate of the page and the Home Assistant integration is the run time left, from one measured discharge: 4.0 V to 3.0 V took 24.5 hours, linear in time; the last 5 % are above 4.0 V |
 | Platform | pioarduino 55.03.312 = Arduino core 3.3.12, ESP-IDF 5.5.5, xtensa-esp-elf 14.2.0, esptool 5.4.0, pinned by its release URL in `platformio.ini`; `core_dir` = `${PROJECT_DIR}/.pio-core` |
 | Host build, env `native` | a `g++` on PATH; both envs compile as gnu++2b |
 | Partitions | `min_spiffs.csv`: two 1920 KB OTA app slots; a 128 KB data partition `spiffs` at 0x3D0000, used as LittleFS for `/config.json` |
@@ -393,7 +393,7 @@ relay scheduler once NimBLE runs.
 |---|---|---|
 | WiFi driver, lwIP, mDNS, `esp_timer`, BT controller (library) | 0 | the network and radio stacks, pinned there by the prebuilt sdkconfig |
 | NimBLE host task (library) | 0 | NimBLE's callbacks; they only store data under a lock |
-| `application` scheduler (`APPLICATION_STACK_BYTES`, `APPLICATION_PRIORITY`) | 0 | WiFi supervision, setup portal, mDNS, time, OTA, config save, restart, heartbeat, battery, LED, the probe |
+| `application` scheduler (`APPLICATION_STACK_BYTES`, `APPLICATION_PRIORITY`) | 0 | WiFi supervision, setup portal, mDNS, time, OTA, config save, restart, heartbeat, battery and its guard, LED, the probe |
 | `relay` scheduler (`RELAY_STACK_BYTES`, `RELAY_PRIORITY`, every `RELAY_UPDATE_MS`) | 1 | BLE scan and searches (`BleScanner`), the connections and their TCP servers (`BleConnectionManager`) |
 | Async web server on AsyncTCP's task (library) | any | HTTP handlers; they never block; a change goes through `Config::submit()` or a module's request under its lock |
 
@@ -419,9 +419,9 @@ One page, `web/index.html` (vanilla JS, no framework, no build step beyond
   with response and RX `fed6` indicate; the page warns while a rule names
   `fed4`, the module's AT-command characteristic. The firmware refuses
   neither.
-- **Status**: device with the battery (its voltage and an estimated charge
-  from a lithium-ion cell's curve at rest), WiFi, time, the relays by name
-  with their link.
+- **Status**: device with the battery (its voltage and an estimated charge,
+  a share of the run time from a measured discharge, section 3), WiFi, time,
+  the relays by name with their link.
 - **Log**: follows `/api/log`, pause, clear view.
 - **Config**: the configuration read-only, Export, Import, time zone, log
   level and heartbeat; the battery's calibration: the voltage a multimeter
@@ -730,6 +730,6 @@ reply whatever indications carried it. What bless 0.3.0 on Windows does:
 | `lib/wifi`, `lib/time`, `lib/led` | `WifiSupervisor`, `WifiRadio`, `WifiLink`, `WifiScanList`, `AccessPoint`, `BSSIDStr`; `TimeZones`; `LedIndicator` |
 | `lib/ble` | `BleAddress`, `BleUuid`, `BleDeviceBase`, `BleDevice`, `BleScanList`, `GattTable`, `HexText` |
 | `lib/relay` | `DeviceRules`, `ChannelHandles`, `PacketRing`, `TcpClientData`, `WriteMode`, `RelayStatus` |
-| `lib/esp32` | the glue: `Scheduler`, `Thread`, `FreeRtosMutex`, `BoardInfo`, `Esp32WifiRadio`, `Esp32DigitalOut`, `TimeSync`, `MdnsService`, `IdfLogBridge`, `Heartbeat`, `BatteryMonitor`, `LittleFsStorage`, `BleScanner`, `BleDiscovery`, `BleConnection`, `BleConnectionManager`, `TcpServer`, `NimBleConvert` |
+| `lib/esp32` | the glue: `Scheduler`, `Thread`, `FreeRtosMutex`, `BoardInfo`, `Esp32WifiRadio`, `Esp32DigitalOut`, `TimeSync`, `MdnsService`, `IdfLogBridge`, `Heartbeat`, `Battery`, `LittleFsStorage`, `BleScanner`, `BleDiscovery`, `BleConnection`, `BleConnectionManager`, `TcpServer`, `NimBleConvert` |
 | `lib/web` | every HTTP module, each a `WebComponent`: `WebPages`, `SetupPortal`, `StatusService`, `LogService`, `ConfigService`, `RuleService`, `BleService`, `OtaService`, `RestartService` |
 | `test/test_*` | host unit tests (`pio test -e native`); `test/fixtures` the integration and stress tests |

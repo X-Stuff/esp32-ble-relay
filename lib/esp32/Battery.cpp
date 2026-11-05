@@ -1,4 +1,4 @@
-#include "BatteryMonitor.h"
+#include "Battery.h"
 
 #include <algorithm>
 
@@ -33,23 +33,23 @@ constexpr uint32_t kBottomKOhm = 1;
 
 }  // namespace
 
-std::atomic<uint32_t> BatteryMonitor::lastMillivolts{0};
+std::atomic<uint32_t> Battery::lastMillivolts{0};
 
-std::atomic<uint32_t> BatteryMonitor::lastUncalibratedMillivolts{0};
+std::atomic<uint32_t> Battery::lastUncalibratedMillivolts{0};
 
-std::atomic<uint32_t> BatteryMonitor::scalePpm{DeviceConfig::kUncalibratedBatteryScalePpm};
+std::atomic<uint32_t> Battery::scalePpm{DeviceConfig::kUncalibratedBatteryScalePpm};
 
-BatteryMonitor::BatteryMonitor(const Config& config)
+Battery::Battery(const Config& config)
 	: config(config)
 {
 }
 
-void BatteryMonitor::setScale(uint32_t ppm)
+void Battery::setScale(uint32_t ppm)
 {
 	scalePpm.store(ppm);
 }
 
-void BatteryMonitor::setup()
+void Battery::setup()
 {
 	if (kGpio < 0)
 	{
@@ -62,11 +62,16 @@ void BatteryMonitor::setup()
 	Logger::debug("battery", "GPIO%d through a %lu k / %lu k divider", kGpio, (unsigned long)kTopKOhm, (unsigned long)kBottomKOhm);
 
 	setScale(config.device().batteryScalePpm());
-	read();
+
+	for (size_t i = 0; i < kSamples; ++i)
+	{
+		read();
+	}
+
 	logVoltage();
 }
 
-void BatteryMonitor::update(uint32_t dtMs)
+void Battery::update(uint32_t dtMs)
 {
 	if (kGpio < 0)
 	{
@@ -74,6 +79,7 @@ void BatteryMonitor::update(uint32_t dtMs)
 	}
 
 	read();
+	lowMs = isLow(millivolts()) ? std::min(lowMs + dtMs, kEmptyForMs) : 0;
 	sinceLogMs += dtMs;
 
 	if (sinceLogMs >= kLogPeriodMs)
@@ -83,7 +89,19 @@ void BatteryMonitor::update(uint32_t dtMs)
 	}
 }
 
-void BatteryMonitor::read()
+bool Battery::canBeUsed(bool afterSleep) const
+{
+	const uint32_t mv = millivolts();
+
+	return mv < kPresentFromMv || mv >= (afterSleep ? kMinOperatingMv : kEmptyBelowMv);
+}
+
+bool Battery::isEmpty() const
+{
+	return lowMs >= kEmptyForMs;
+}
+
+void Battery::read()
 {
 	samples[next] = (uint16_t)analogReadMilliVolts(kGpio);
 	next = (next + 1) % kSamples;
@@ -93,19 +111,24 @@ void BatteryMonitor::read()
 	const uint32_t scaled = scaledMillivolts(uncalibrated);
 
 	lastUncalibratedMillivolts.store(uncalibrated);
-	lastMillivolts.store(scaled >= kNoBatteryBelowMv ? scaled : 0);
+	lastMillivolts.store(scaled >= kPresentFromMv ? scaled : 0);
 }
 
-void BatteryMonitor::logVoltage() const
+bool Battery::isLow(uint32_t millivolts)
+{
+	return millivolts >= kPresentFromMv && millivolts < kEmptyBelowMv;
+}
+
+void Battery::logVoltage() const
 {
 	const uint32_t scaled = scaledMillivolts(lastUncalibratedMillivolts.load());
 	const uint32_t centivolts = (scaled + 5) / 10;
 
-	Logger::debug("battery", "%s%lu.%02lu V, GPIO%d %lu mV", scaled >= kNoBatteryBelowMv ? "" : "no battery: ", (unsigned long)(centivolts / 100),
+	Logger::debug("battery", "%s%lu.%02lu V, GPIO%d %lu mV", scaled >= kPresentFromMv ? "" : "no battery: ", (unsigned long)(centivolts / 100),
 		(unsigned long)(centivolts % 100), kGpio, (unsigned long)(pinSum() / count));
 }
 
-uint32_t BatteryMonitor::pinSum() const
+uint32_t Battery::pinSum() const
 {
 	uint32_t sum = 0;
 
@@ -117,7 +140,7 @@ uint32_t BatteryMonitor::pinSum() const
 	return sum;
 }
 
-uint32_t BatteryMonitor::scaledMillivolts(uint32_t uncalibrated) const
+uint32_t Battery::scaledMillivolts(uint32_t uncalibrated) const
 {
 	return (uint32_t)((uint64_t)uncalibrated * scalePpm.load() / DeviceConfig::kUncalibratedBatteryScalePpm);
 }

@@ -2,10 +2,11 @@
 #include <Arduino.h>
 #include <ESPAsyncWebServer.h>
 #include <esp_bt.h>
+#include <esp_sleep.h>
 
 #include "BuildConfig.h"
 
-#include "BatteryMonitor.h"
+#include "Battery.h"
 #include "BleConnectionManager.h"
 #include "BleDiscovery.h"
 #include "BleScanner.h"
@@ -77,7 +78,7 @@ w2b::Config config(configMutex, saveConfig);
 w2b::Esp32DigitalOut ledPin(LED_GPIO);
 w2b::LedIndicator led(ledPin, LED_ACTIVE_LOW != 0);
 
-w2b::BatteryMonitor battery(config);
+w2b::Battery battery(config);
 
 w2b::Esp32WifiRadio wifiRadio(PORTAL_AP_SSID);
 w2b::WifiSupervisor wifi(wifiRadio, config, led);
@@ -147,6 +148,33 @@ void loadConfig()
 		});
 }
 
+// three blinks of LedPattern::Blink5Hz
+constexpr uint32_t kLowBatteryBlinkMs = 600;
+
+// Changes state: the chip stops. Writes a log line, blinks the LED three times and goes to deep sleep for LOW_BATTERY_SLEEP_S. The
+// wake-up is a reset: setup() reads the battery again before anything else starts. Nothing is stopped first; the power goes off anyway.
+void sleepOnLowBattery(uint32_t millivolts)
+{
+	w2b::Logger::warn("battery", "%lu mV: battery empty, sleeping %u s; runs again from %lu mV or without a battery", (unsigned long)millivolts,
+		(unsigned)LOW_BATTERY_SLEEP_S, (unsigned long)w2b::Battery::kMinOperatingMv);
+	Serial.flush();
+
+	led.setup();
+	led.set(w2b::LedPattern::Blink5Hz);
+
+	for (uint32_t t = 0; t < kLowBatteryBlinkMs; t += LED_UPDATE_MS)
+	{
+		led.update(LED_UPDATE_MS);
+		delay(LED_UPDATE_MS);
+	}
+
+	led.set(w2b::LedPattern::Off);
+	led.update(0);
+
+	esp_sleep_enable_timer_wakeup((uint64_t)LOW_BATTERY_SLEEP_S * 1000000ULL);
+	esp_deep_sleep_start();
+}
+
 // Runs on the scheduler's own thread, once, at its first wake-up.
 void logThreadStart(const char* name)
 {
@@ -170,6 +198,16 @@ void setup()
 
 	loadConfig();
 	w2b::Logger::setLevel(config.device().logLevel());
+
+	// Before the radios: with an empty battery the relay sleeps instead of starting. After a wake-up from the sleep the limit is
+	// higher; any other reset starts from the same voltage the running relay stops at.
+	battery.setup();
+
+	if (!battery.canBeUsed(esp_reset_reason() == ESP_RST_DEEPSLEEP))
+	{
+		sleepOnLowBattery(w2b::Battery::millivolts());
+		return;
+	}
 
 	// Before the schedulers, so every later line carries local time.
 	timeSync.applyTimeZone(config.device().timeZone());
@@ -198,7 +236,6 @@ void setup()
 				// the pattern follows the WiFi state, set by the supervisor
 				led.setup();
 				heartbeat.setup();
-				battery.setup();
 
 				// WiFi first: its start brings up the network stack that mDNS, SNTP and the web server need
 				wifi.setup();
@@ -233,6 +270,11 @@ void setup()
 		.every(BATTERY_UPDATE_MS, [](uint32_t dtMs)
 			{
 				battery.update(dtMs);
+
+				if (battery.isEmpty())
+				{
+					sleepOnLowBattery(w2b::Battery::millivolts());
+				}
 			})
 		.every(WIFI_UPDATE_MS, [](uint32_t dtMs)
 			{
