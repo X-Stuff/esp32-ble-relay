@@ -1,8 +1,13 @@
 #include <unity.h>
 
 #include "DigitalOut.h"
+#include "GpioLed.h"
+#include "Led.h"
+#include "LedColor.h"
 #include "LedIndicator.h"
 
+using w2b::GpioLed;
+using w2b::LedColor;
 using w2b::LedIndicator;
 using w2b::LedPattern;
 
@@ -30,6 +35,50 @@ struct FakePin : w2b::DigitalOut
 	}
 };
 
+// Records what the indicator showed.
+struct FakeLed : w2b::Led
+{
+	bool ready = false;
+
+	LedColor shown;
+
+	void setup() override
+	{
+		ready = true;
+	}
+
+	void show(const LedColor& color) override
+	{
+		shown = color;
+	}
+};
+
+// A plain LED on a FakePin, the indicator driving it.
+struct PlainLed
+{
+	FakePin pin;
+
+	GpioLed output;
+
+	LedIndicator led;
+
+	explicit PlainLed(bool activeLow)
+		: output(pin, activeLow), led(output)
+	{
+	}
+};
+
+constexpr LedPattern kAllPatterns[] =
+{
+	LedPattern::Off,
+	LedPattern::Solid,
+	LedPattern::Blink1Hz,
+	LedPattern::Blink5Hz,
+	LedPattern::Heartbeat3s,
+	LedPattern::DoubleBlink,
+	LedPattern::BatteryEmpty
+};
+
 }  // namespace
 
 void setUp()
@@ -42,8 +91,9 @@ void tearDown()
 
 static void test_setup_configures_pin_and_writes_off()
 {
-	FakePin pin;
-	LedIndicator led(pin, false);
+	PlainLed plain(false);
+	FakePin& pin = plain.pin;
+	LedIndicator& led = plain.led;
 
 	led.setup();
 
@@ -55,8 +105,9 @@ static void test_setup_configures_pin_and_writes_off()
 
 static void test_active_low_inverts_pin_level()
 {
-	FakePin pin;
-	LedIndicator led(pin, true);
+	PlainLed plain(true);
+	FakePin& pin = plain.pin;
+	LedIndicator& led = plain.led;
 
 	led.set(LedPattern::Solid);
 	led.setup();
@@ -71,8 +122,9 @@ static void test_active_low_inverts_pin_level()
 
 static void test_off_and_solid_are_constant()
 {
-	FakePin pin;
-	LedIndicator led(pin, false);
+	PlainLed plain(false);
+	FakePin& pin = plain.pin;
+	LedIndicator& led = plain.led;
 	led.setup();
 
 	led.update(123456);
@@ -87,8 +139,9 @@ static void test_off_and_solid_are_constant()
 
 static void test_blink_1hz_half_second_on_half_off()
 {
-	FakePin pin;
-	LedIndicator led(pin, false);
+	PlainLed plain(false);
+	FakePin& pin = plain.pin;
+	LedIndicator& led = plain.led;
 	led.set(LedPattern::Blink1Hz);
 	led.setup();
 
@@ -105,8 +158,9 @@ static void test_blink_1hz_half_second_on_half_off()
 
 static void test_blink_5hz()
 {
-	FakePin pin;
-	LedIndicator led(pin, false);
+	PlainLed plain(false);
+	FakePin& pin = plain.pin;
+	LedIndicator& led = plain.led;
 	led.set(LedPattern::Blink5Hz);
 	led.setup();
 
@@ -119,8 +173,9 @@ static void test_blink_5hz()
 
 static void test_heartbeat_short_blink_every_3s()
 {
-	FakePin pin;
-	LedIndicator led(pin, false);
+	PlainLed plain(false);
+	FakePin& pin = plain.pin;
+	LedIndicator& led = plain.led;
 	led.set(LedPattern::Heartbeat3s);
 	led.setup();
 
@@ -137,8 +192,9 @@ static void test_heartbeat_short_blink_every_3s()
 
 static void test_double_blink()
 {
-	FakePin pin;
-	LedIndicator led(pin, false);
+	PlainLed plain(false);
+	FakePin& pin = plain.pin;
+	LedIndicator& led = plain.led;
 	led.set(LedPattern::DoubleBlink);
 	led.setup();
 
@@ -157,8 +213,9 @@ static void test_double_blink()
 
 static void test_large_dt_wraps_phase()
 {
-	FakePin pin;
-	LedIndicator led(pin, false);
+	PlainLed plain(false);
+	FakePin& pin = plain.pin;
+	LedIndicator& led = plain.led;
 	led.set(LedPattern::Blink1Hz);
 	led.setup();
 
@@ -172,8 +229,9 @@ static void test_large_dt_wraps_phase()
 
 static void test_switching_pattern_restarts_phase()
 {
-	FakePin pin;
-	LedIndicator led(pin, false);
+	PlainLed plain(false);
+	FakePin& pin = plain.pin;
+	LedIndicator& led = plain.led;
 	led.set(LedPattern::Blink1Hz);
 	led.setup();
 
@@ -192,8 +250,9 @@ static void test_switching_pattern_restarts_phase()
 
 static void test_setting_same_pattern_keeps_phase()
 {
-	FakePin pin;
-	LedIndicator led(pin, false);
+	PlainLed plain(false);
+	FakePin& pin = plain.pin;
+	LedIndicator& led = plain.led;
 	led.set(LedPattern::Blink1Hz);
 	led.setup();
 
@@ -206,8 +265,9 @@ static void test_setting_same_pattern_keeps_phase()
 
 static void test_flicker_inverts_until_50ms_elapsed()
 {
-	FakePin pin;
-	LedIndicator led(pin, false);
+	PlainLed plain(false);
+	FakePin& pin = plain.pin;
+	LedIndicator& led = plain.led;
 	led.set(LedPattern::Solid);
 	led.setup();
 	TEST_ASSERT_TRUE(pin.high);
@@ -232,8 +292,9 @@ static void test_flicker_inverts_until_50ms_elapsed()
 
 static void test_is_on_matches_pin_for_active_high()
 {
-	FakePin pin;
-	LedIndicator led(pin, false);
+	PlainLed plain(false);
+	FakePin& pin = plain.pin;
+	LedIndicator& led = plain.led;
 	led.set(LedPattern::DoubleBlink);
 	led.setup();
 
@@ -242,6 +303,102 @@ static void test_is_on_matches_pin_for_active_high()
 		led.update(53);
 		TEST_ASSERT_EQUAL(led.isOn(), pin.high);
 	}
+}
+
+static void test_battery_empty_blinks_5hz()
+{
+	PlainLed plain(false);
+	FakePin& pin = plain.pin;
+	LedIndicator& led = plain.led;
+	led.set(LedPattern::BatteryEmpty);
+	led.setup();
+
+	TEST_ASSERT_TRUE(pin.high);
+	led.update(99);
+	TEST_ASSERT_TRUE(pin.high);
+	led.update(1);
+	TEST_ASSERT_FALSE(pin.high);  // 100
+	led.update(100);
+	TEST_ASSERT_TRUE(pin.high);   // 200 wraps to 0
+}
+
+static void test_every_pattern_has_a_color()
+{
+	for (LedPattern pattern : kAllPatterns)
+	{
+		TEST_ASSERT_FALSE(LedIndicator::colorOf(pattern).isOff());
+	}
+}
+
+static void test_on_shows_the_pattern_color_off_shows_off()
+{
+	FakeLed output;
+	LedIndicator led(output);
+	led.set(LedPattern::Blink1Hz);
+	led.setup();
+
+	TEST_ASSERT_TRUE(output.ready);
+	TEST_ASSERT_TRUE(output.shown == LedIndicator::colorOf(LedPattern::Blink1Hz));
+	TEST_ASSERT_TRUE(led.color() == output.shown);
+
+	led.update(500);
+	TEST_ASSERT_TRUE(output.shown.isOff());
+	TEST_ASSERT_TRUE(led.color() == output.shown);
+
+	led.set(LedPattern::Heartbeat3s);
+	led.update(0);
+	TEST_ASSERT_TRUE(output.shown == LedIndicator::colorOf(LedPattern::Heartbeat3s));
+}
+
+static void test_flicker_shows_the_pattern_color_while_its_level_is_off()
+{
+	FakeLed output;
+	LedIndicator led(output);
+	led.setup();
+	TEST_ASSERT_TRUE(output.shown.isOff());
+
+	led.flicker();
+	led.update(10);
+	TEST_ASSERT_TRUE(output.shown == LedIndicator::colorOf(LedPattern::Off));
+
+	led.set(LedPattern::Solid);
+	led.update(40);
+	TEST_ASSERT_TRUE(output.shown == LedIndicator::colorOf(LedPattern::Solid));
+
+	led.flicker();
+	led.update(10);
+	TEST_ASSERT_TRUE(output.shown.isOff());
+}
+
+static void test_gpio_led_is_on_for_every_color_but_off()
+{
+	FakePin pin;
+	GpioLed high(pin, false);
+
+	high.setup();
+	TEST_ASSERT_TRUE(pin.ready);
+
+	high.show(LedColor(0, 0, 1));
+	TEST_ASSERT_TRUE(pin.high);
+	high.show(LedColor());
+	TEST_ASSERT_FALSE(pin.high);
+
+	GpioLed low(pin, true);
+	low.show(LedColor(255, 0, 0));
+	TEST_ASSERT_FALSE(pin.high);
+	low.show(LedColor());
+	TEST_ASSERT_TRUE(pin.high);
+}
+
+static void test_scaled_rounds_every_channel()
+{
+	const LedColor color(255, 200, 4);
+
+	TEST_ASSERT_TRUE(color.scaled(10) == LedColor(26, 20, 0));
+	TEST_ASSERT_TRUE(color.scaled(100) == color);
+	TEST_ASSERT_TRUE(color.scaled(0).isOff());
+	TEST_ASSERT_TRUE(color.scaled(250) == color);
+	TEST_ASSERT_TRUE(LedColor().scaled(50).isOff());
 }
 
 int main()
@@ -259,6 +416,12 @@ int main()
 	RUN_TEST(test_setting_same_pattern_keeps_phase);
 	RUN_TEST(test_flicker_inverts_until_50ms_elapsed);
 	RUN_TEST(test_is_on_matches_pin_for_active_high);
+	RUN_TEST(test_battery_empty_blinks_5hz);
+	RUN_TEST(test_every_pattern_has_a_color);
+	RUN_TEST(test_on_shows_the_pattern_color_off_shows_off);
+	RUN_TEST(test_flicker_shows_the_pattern_color_while_its_level_is_off);
+	RUN_TEST(test_gpio_led_is_on_for_every_color_but_off);
+	RUN_TEST(test_scaled_rounds_every_channel);
 
 	return UNITY_END();
 }

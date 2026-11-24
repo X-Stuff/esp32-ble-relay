@@ -147,15 +147,16 @@ lines with mature Arduino libraries.
 | | |
 |---|---|
 | Board | TZT "ESP32 LOLIN32" clone with the LOLIN32 Lite layout: ESP32-D0WDQ6-V3 (revision v3.1), dual core 240 MHz, 40 MHz crystal, 4 MB flash, no PSRAM. Board id `lolin32_lite`, env `TZT-ESP32-Lite` |
-| LED | GPIO22, active-low: `-D LED_GPIO=22 -D LED_ACTIVE_LOW=1` in the board's env. The blue LED by the LiPo connector is the charger's CHRG output, not on a GPIO; it blinks whenever USB is present without a battery |
-| Battery | Optional: battery plus, 100 k, GPIO34, 100 k, GND, 100 nF across the lower resistor: `-D BATTERY_GPIO=34 -D BATTERY_DIVIDER_TOP_KOHM=100 -D BATTERY_DIVIDER_BOTTOM_KOHM=100`; without `BATTERY_GPIO` no battery. `Battery` reads the pin (11 dB, `analogReadMilliVolts`) every `BATTERY_UPDATE_MS` on the application thread; the voltage is the mean of the last `kSamples` through the divider, times `device.battery_scale_ppm`; a debug line every `kLogPeriodMs`. The battery is optional: below `kPresentFromMv` (2.5 V) the reading is no battery, 0 (the chip stops near 2.6 V, so the board is on USB, with no battery or a dead one; on this board the connector without a battery reads about 5 V from USB through the charger; both run). `Battery` also says when the relay must sleep: a battery below `kEmptyBelowMv` (3.0 V) is empty. When it stays so for `kEmptyForMs` without a break, the application thread writes a log line, blinks the LED three times (`Blink5Hz` for 600 ms) and puts the chip into deep sleep for `LOW_BATTERY_SLEEP_S`. The wake-up is a reset: `setup()` reads the battery before the radios start and sleeps again below `kMinOperatingMv` (3.2 V; a cell that read 3.0 V under load reads about 0.1 V more at rest, so from 3.0 V it would start, go down and sleep again every minute). Any other reset (power-on, the button, a restart from the page) starts from `kEmptyBelowMv`, the voltage the running relay stops at; the reset reason tells them apart. The charge estimate of the page and the Home Assistant integration is the run time left, from one measured discharge: 4.0 V to 3.0 V took 24.5 hours, linear in time; the last 5 % are above 4.0 V |
+| Board | ESP32-S3 Super Mini: ESP32-S3FH4R2 (revision v0.2), dual core 240 MHz, 4 MB flash and 2 MB PSRAM in the chip, USB-C to the chip's own USB Serial/JTAG, a charger with B+ and B- pads. Board id `esp32-s3-fh4r2`, env `ESP32-S3-SuperMini`. Its Arduino libraries are built with ESP-IDF's NimBLE, whose `sdkconfig.h` sets `CONFIG_BT_NIMBLE_MAX_CONNECTIONS` 3 and all four roles over any `-D`; the env states the 3 (2 enabled rules), and NimBLE-Arduino gives the controller 3 + 2 activities |
+| LED | Lite: a plain LED on GPIO22, active-low: `-D LED_GPIO=22 -D LED_ACTIVE_LOW=1` in the board's env. The blue LED by the LiPo connector is the charger's CHRG output, not on a GPIO; it blinks whenever USB is present without a battery. S3 Super Mini: a WS2812-type RGB LED on GPIO48: `-D LED_GPIO=48 -D LED_RGB=1`, every color at `LED_BRIGHTNESS_PERCENT` (10); the LED by BAT is the charger's |
+| Battery | Optional: on the Lite battery plus, 100 k, GPIO34, 100 k, GND, 100 nF across the lower resistor: `-D BATTERY_GPIO=34 -D BATTERY_DIVIDER_TOP_KOHM=100 -D BATTERY_DIVIDER_BOTTOM_KOHM=100`; without `BATTERY_GPIO` no battery. The S3 Super Mini has no divider, so no `BATTERY_GPIO`; one would go on an ADC1 pin, GPIO1 to GPIO10. `Battery` reads the pin (11 dB, `analogReadMilliVolts`) every `BATTERY_UPDATE_MS` on the application thread; the voltage is the mean of the last `kSamples` through the divider, times `device.battery_scale_ppm`; a debug line every `kLogPeriodMs`. The battery is optional: below `kPresentFromMv` (2.5 V) the reading is no battery, 0 (the chip stops near 2.6 V, so the board is on USB, with no battery or a dead one; on this board the connector without a battery reads about 5 V from USB through the charger; both run). `Battery` also says when the relay must sleep: a battery below `kEmptyBelowMv` (3.0 V) is empty. When it stays so for `kEmptyForMs` without a break, the application thread writes a log line, blinks the LED three times (`BatteryEmpty` for 600 ms) and puts the chip into deep sleep for `LOW_BATTERY_SLEEP_S`. The wake-up is a reset: `setup()` reads the battery before the radios start and sleeps again below `kMinOperatingMv` (3.2 V; a cell that read 3.0 V under load reads about 0.1 V more at rest, so from 3.0 V it would start, go down and sleep again every minute). Any other reset (power-on, the button, a restart from the page) starts from `kEmptyBelowMv`, the voltage the running relay stops at; the reset reason tells them apart. The charge estimate of the page and the Home Assistant integration is the run time left, from one measured discharge: 4.0 V to 3.0 V took 24.5 hours, linear in time; the last 5 % are above 4.0 V |
 | Platform | pioarduino 55.03.312 = Arduino core 3.3.12, ESP-IDF 5.5.5, xtensa-esp-elf 14.2.0, esptool 5.4.0, pinned by its release URL in `platformio.ini`; `core_dir` = `${PROJECT_DIR}/.pio-core` |
 | Host build, env `native` | a `g++` on PATH; both envs compile as gnu++2b |
 | Partitions | `min_spiffs.csv`: two 1920 KB OTA app slots; a 128 KB data partition `spiffs` at 0x3D0000, used as LittleFS for `/config.json` |
-| Flash | 80 MHz, QIO: `board_build.f_flash = 80000000L`, `board_build.flash_mode = qio` in the board env; a serial upload applies them |
-| Monitor | 115200, `monitor_filters = esp32_exception_decoder` |
+| Flash | 80 MHz, QIO: `board_build.f_flash = 80000000L`, `board_build.flash_mode = qio` in the Lite's env, the same from the S3's board file; a serial upload applies them |
+| Monitor | 115200, `monitor_filters = esp32_exception_decoder`. Opening the port resets the Lite through its USB-serial chip, so the monitor shows the whole boot. The S3's USB Serial/JTAG does not; its env adds `reset_on_open` (`monitor/filter_reset_on_open.py`), which holds RTS for 0.2 s with DTR low once a session, setting DTR again after each RTS change, since usbser.sys on Windows sends the lines only with a DTR change. The port stays through that reset |
 | Libraries | NimBLE-Arduino 2.5.1; ESP32Async ESPAsyncWebServer 3.12.1 and AsyncTCP 3.5.0; ArduinoJson 7.4.3; x-stuff SimpleProfiler 1.1.0 (its counters compile in with `ENABLE_PROFILE=1`, printing through `PROFILER_LOG_FUNCTION=printf`; off in a release build); the core's LittleFS, ESPmDNS, DNSServer, Update, WiFi |
-| Build flags | `[common]`, both envs: `FW_VERSION`, `HTTP_PORT=80`, `CONFIG_BT_NIMBLE_MAX_CONNECTIONS=9`. Board env: `CORE_DEBUG_LEVEL=3`, `USE_ESP_IDF_LOG`, `ARDUHAL_ESP_LOG_TAG="arduino"`, `LOG_LOCAL_LEVEL=3` (section 13), the LED pair, the battery trio, NimBLE central and observer only (`CONFIG_BT_NIMBLE_ROLE_PERIPHERAL_DISABLED`, `..._BROADCASTER_DISABLED`), `CONFIG_NIMBLE_CPP_LOG_LEVEL=2`, `CONFIG_ASYNC_TCP_STACK_SIZE=8192` |
+| Build flags | `[common]`, every env: `FW_VERSION`, `HTTP_PORT=80`, `CONFIG_BT_NIMBLE_MAX_CONNECTIONS=9` (its `ble_connections`). `[esp32]`, every board env: `CORE_DEBUG_LEVEL=3`, `USE_ESP_IDF_LOG`, `ARDUHAL_ESP_LOG_TAG="arduino"`, `LOG_LOCAL_LEVEL=3` (section 13), `CONFIG_NIMBLE_CPP_LOG_LEVEL=2`, `CONFIG_ASYNC_TCP_STACK_SIZE=8192`. Lite: the LED pair, the battery trio, NimBLE central and observer only (`CONFIG_BT_NIMBLE_ROLE_PERIPHERAL_DISABLED`, `..._BROADCASTER_DISABLED`). S3: `build_unflags` the 9 and `CONFIG_BT_NIMBLE_MAX_CONNECTIONS=3`, `BTDM_CONTROLLER_BLE_MAX_CONN_LIMIT=BT_CTRL_BLE_MAX_ACT_LIMIT` for `main.cpp`'s check, `ARDUINO_USB_MODE=1` (`Serial` on the USB Serial/JTAG), the LED pair |
 | Not used | WiFiManager (its synchronous web server conflicts with the async one); ElegantOTA |
 | Size, firmware 0.3.3 | static RAM 76 KB (23 %), flash 77 % of the 1920 KB slot |
 
@@ -506,7 +507,11 @@ to the DHCP server.
   not, the window is watched again `kRoamRestMs` (5 min) later. A roam drops
   the link for a few seconds; TCP clients reconnect. The setup page's scan
   and the roaming scan take turns.
-- **LED**: portal 1 Hz, connecting 5 Hz, connected a short blink every 3 s.
+- **LED**: portal 1 Hz blue, connecting 5 Hz yellow, connected a short green
+  blink every 3 s. Every `LedPattern` has its color (`LedIndicator::colorOf`);
+  an RGB LED (`Esp32RgbLed`) shows it at `LED_BRIGHTNESS_PERCENT`, a plain
+  one (`GpioLed`) shows the timing only. A battery too low blinks red
+  (`BatteryEmpty`).
 
 **Log**: levels error, warn, info, debug; lines
 `[25/12/2026 15:38:42.789] I tag: message`, at most `Logger::kMaxLine`
@@ -712,9 +717,9 @@ reply whatever indications carried it. What bless 0.3.0 on Windows does:
 - The web server's connections with keepalive.
 - A watchdog.
 - A config schema migration hook.
-- The LED's BLE and traffic patterns: `LedIndicator` has a solid pattern for
-  a BLE link and a `kFlickerMs` inverted flicker for traffic; nothing sets
-  them.
+- The LED's BLE, traffic and paused patterns: `LedIndicator` has a solid cyan
+  pattern for a BLE link, a `kFlickerMs` inverted flicker for traffic and a
+  magenta double blink for a paused rule; nothing sets them.
 - A log persistence option.
 - The schedulers' stack figures in `/api/status` (the heartbeat logs them).
 - A 24 h soak against the laptop's GATT server: no reboot, no heap decline.
@@ -727,9 +732,9 @@ reply whatever indications carried it. What bless 0.3.0 on Windows does:
 | `lib/core` | `Component`, `DigitalOut`, `Lock`, `FileSystem`, `TaskList`, `FixedString` |
 | `lib/log` | `LogRing`, `Logger`, `LogStamp`, `IdfLogLine` |
 | `lib/json`, `lib/config` | serialization; `Config`, `ConfigData`, `ConfigStore`, `ConfigRules`, `DeviceConfig`, `WifiConfig`, `StaticIpConfig`, `IPv4Str`, `RuleConfig`, `TargetConfig`, `BleChannelConfig` |
-| `lib/wifi`, `lib/time`, `lib/led` | `WifiSupervisor`, `WifiRadio`, `WifiLink`, `WifiScanList`, `AccessPoint`, `BSSIDStr`; `TimeZones`; `LedIndicator` |
+| `lib/wifi`, `lib/time`, `lib/led` | `WifiSupervisor`, `WifiRadio`, `WifiLink`, `WifiScanList`, `AccessPoint`, `BSSIDStr`; `TimeZones`; `LedIndicator`, `LedColor`, `Led`, `GpioLed` |
 | `lib/ble` | `BleAddress`, `BleUuid`, `BleDeviceBase`, `BleDevice`, `BleScanList`, `GattTable`, `HexText` |
 | `lib/relay` | `DeviceRules`, `ChannelHandles`, `PacketRing`, `TcpClientData`, `WriteMode`, `RelayStatus` |
-| `lib/esp32` | the glue: `Scheduler`, `Thread`, `FreeRtosMutex`, `BoardInfo`, `Esp32WifiRadio`, `Esp32DigitalOut`, `TimeSync`, `MdnsService`, `IdfLogBridge`, `Heartbeat`, `Battery`, `LittleFsStorage`, `BleScanner`, `BleDiscovery`, `BleConnection`, `BleConnectionManager`, `TcpServer`, `NimBleConvert` |
+| `lib/esp32` | the glue: `Scheduler`, `Thread`, `FreeRtosMutex`, `BoardInfo`, `Esp32WifiRadio`, `Esp32DigitalOut`, `Esp32RgbLed`, `TimeSync`, `MdnsService`, `IdfLogBridge`, `Heartbeat`, `Battery`, `LittleFsStorage`, `BleScanner`, `BleDiscovery`, `BleConnection`, `BleConnectionManager`, `TcpServer`, `NimBleConvert` |
 | `lib/web` | every HTTP module, each a `WebComponent`: `WebPages`, `SetupPortal`, `StatusService`, `LogService`, `ConfigService`, `RuleService`, `BleService`, `OtaService`, `RestartService` |
 | `test/test_*` | host unit tests (`pio test -e native`); `test/fixtures` the integration and stress tests |

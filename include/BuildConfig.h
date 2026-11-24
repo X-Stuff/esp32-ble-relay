@@ -23,9 +23,19 @@
 #define LED_GPIO 22
 #endif
 
-// 1: the LED sits between 3.3 V and the pin, so on is LOW
+// 1: the status LED is a WS2812-type RGB LED, data in on LED_GPIO, showing each pattern's color; 0: a plain LED on LED_GPIO
+#ifndef LED_RGB
+#define LED_RGB 0
+#endif
+
+// a plain LED: 1 when it sits between 3.3 V and the pin, so on is LOW
 #ifndef LED_ACTIVE_LOW
 #define LED_ACTIVE_LOW 1
+#endif
+
+// an RGB LED: every color at this percent of its value, 1 to 100
+#ifndef LED_BRIGHTNESS_PERCENT
+#define LED_BRIGHTNESS_PERCENT 10
 #endif
 
 // the data partition mounted as LittleFS; min_spiffs.csv names it "spiffs", 128 KB at 0x3D0000

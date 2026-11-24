@@ -26,17 +26,25 @@ changing behaviour; keep it true when behaviour changes.
 
 ## Commands Claude may run
 ```
-pio run                     # builds env TZT-ESP32-Lite and env native
-pio run -e TZT-ESP32-Lite   # firmware only
+pio run                         # builds env TZT-ESP32-Lite and env native
+pio run -e TZT-ESP32-Lite       # firmware only
+pio run -e ESP32-S3-SuperMini   # the ESP32-S3 Super Mini's firmware
 pio test -e native     # host unit tests
 ```
+With its output piped or redirected on Windows, run `pio` with
+`PYTHONIOENCODING=utf-8`: esptool's progress bar does not encode in cp1252,
+PlatformIO's reader thread dies on it and the upload hangs.
 
 ## Commands the user runs (flash, serial)
 ```
 pio run -e TZT-ESP32-Lite -t upload --upload-port <port>
-pio device monitor -p <port> -b 115200
+pio run -e ESP32-S3-SuperMini -t upload --upload-port <port>
+pio device monitor -e <env> -p <port> -b 115200
 ```
-`default_envs` lists both envs, so always pass `-e TZT-ESP32-Lite` to upload.
+`default_envs` lists TZT-ESP32-Lite and native, so always pass the board's
+env to upload. The monitor resets the board as it opens, so the whole boot
+shows: the Lite through its USB-serial chip, the S3 through the env's
+`reset_on_open` filter (`monitor/filter_reset_on_open.py`).
 
 Firmware update over the network, from the Firmware view at
 http://w2b.local/ or with curl:
@@ -178,7 +186,8 @@ test\fixtures\.venv\Scripts\python.exe test\fixtures\stress_test.py
   `Thread::start(body)`. Arduino's `loop()` is not used. Modules shared
   between threads take a `Lock`.
 - One PlatformIO environment per hardware, named after the board
-  (`TZT-ESP32-Lite`), plus `native`.
+  (`TZT-ESP32-Lite`, `ESP32-S3-SuperMini`), each extending `[esp32]`, plus
+  `native`.
 - Web pages are files in `web/`, linked into the firmware image, so they
   flash and update with the code. Never on LittleFS. The
   pre-build script `scripts/web_assets.py` inlines `<link rel="stylesheet"

@@ -6,7 +6,8 @@
 #include <vector>
 
 #include "Config.h"
-#include "DigitalOut.h"
+#include "Led.h"
+#include "LedColor.h"
 #include "LedIndicator.h"
 #include "Lock.h"
 #include "LogRing.h"
@@ -30,14 +31,14 @@ using JoinResult = w2b::WifiSupervisor::JoinResult;
 namespace
 {
 
-class FakePin : public w2b::DigitalOut
+class FakeLed : public w2b::Led
 {
 public:
 	void setup() override
 	{
 	}
 
-	void write(bool) override
+	void show(const w2b::LedColor&) override
 	{
 	}
 };
@@ -206,8 +207,8 @@ bool acceptSave(const ConfigData&)
 	return true;
 }
 
-FakePin pin;
-w2b::LedIndicator led(pin, true);
+FakeLed ledOutput;
+w2b::LedIndicator led(ledOutput);
 FakeRadio radio;
 FakeLock lock;
 Config config(lock, acceptSave);

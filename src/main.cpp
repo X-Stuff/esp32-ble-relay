@@ -16,8 +16,10 @@
 #include "ConfigService.h"
 #include "ConfigStore.h"
 #include "Esp32DigitalOut.h"
+#include "Esp32RgbLed.h"
 #include "Esp32WifiRadio.h"
 #include "FreeRtosMutex.h"
+#include "GpioLed.h"
 #include "Heartbeat.h"
 #include "IdfLogBridge.h"
 #include "LedIndicator.h"
@@ -75,8 +77,14 @@ bool saveConfig(const w2b::ConfigData& data)
 w2b::FreeRtosMutex configMutex;
 w2b::Config config(configMutex, saveConfig);
 
-w2b::Esp32DigitalOut ledPin(LED_GPIO);
-w2b::LedIndicator led(ledPin, LED_ACTIVE_LOW != 0);
+#if LED_RGB
+	static_assert(LED_BRIGHTNESS_PERCENT >= 1 && LED_BRIGHTNESS_PERCENT <= 100, "LED_BRIGHTNESS_PERCENT: 1 to 100");
+	w2b::Esp32RgbLed ledOutput(LED_GPIO, LED_BRIGHTNESS_PERCENT);
+#else
+	w2b::Esp32DigitalOut ledPin(LED_GPIO);
+	w2b::GpioLed ledOutput(ledPin, LED_ACTIVE_LOW != 0);
+#endif
+w2b::LedIndicator led(ledOutput);
 
 w2b::Battery battery(config);
 
@@ -148,7 +156,7 @@ void loadConfig()
 		});
 }
 
-// three blinks of LedPattern::Blink5Hz
+// three blinks of LedPattern::BatteryEmpty
 constexpr uint32_t kLowBatteryBlinkMs = 600;
 
 // Changes state: the chip stops. Writes a log line, blinks the LED three times and goes to deep sleep for LOW_BATTERY_SLEEP_S. The
@@ -160,7 +168,7 @@ void sleepOnLowBattery(uint32_t millivolts)
 	Serial.flush();
 
 	led.setup();
-	led.set(w2b::LedPattern::Blink5Hz);
+	led.set(w2b::LedPattern::BatteryEmpty);
 
 	for (uint32_t t = 0; t < kLowBatteryBlinkMs; t += LED_UPDATE_MS)
 	{
@@ -306,8 +314,14 @@ void setup()
 			})
 		.start();
 
-	w2b::Logger::info("main", "led gpio %d active-%s, pattern by WiFi state, updated every %u ms; log ring %u B", LED_GPIO,
-		LED_ACTIVE_LOW ? "low" : "high", (unsigned)LED_UPDATE_MS, (unsigned)logRing.capacity());
+#if LED_RGB
+	w2b::Logger::info("main", "led RGB on gpio %d at %u %% brightness, pattern by WiFi state, updated every %u ms", LED_GPIO,
+		(unsigned)LED_BRIGHTNESS_PERCENT, (unsigned)LED_UPDATE_MS);
+#else
+	w2b::Logger::info("main", "led gpio %d active-%s, pattern by WiFi state, updated every %u ms", LED_GPIO, LED_ACTIVE_LOW ? "low" : "high",
+		(unsigned)LED_UPDATE_MS);
+#endif
+	w2b::Logger::info("main", "log ring %u B", (unsigned)logRing.capacity());
 }
 
 // Both cores run their own scheduler thread; Arduino's loopTask is not needed.

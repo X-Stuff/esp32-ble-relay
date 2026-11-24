@@ -1,12 +1,15 @@
 #include "LedIndicator.h"
 
+#include <cstddef>
+#include <iterator>
+
 namespace w2b
 {
 
 namespace
 {
 
-// Alternating on/off durations in ms, starting with "on"; repeats forever.
+// Alternating on/off durations in ms, starting with "on"; repeats forever. On is shown in color.
 struct Shape
 {
 	const uint16_t* segments;
@@ -16,6 +19,9 @@ struct Shape
 
 	// the constant level when count == 0
 	bool level;
+
+	// the color while on
+	LedColor color;
 };
 
 const uint16_t kBlink1Hz[] = {500, 500};
@@ -31,44 +37,60 @@ const Shape kShapes[] =
 	{
 		.segments = nullptr,
 		.count = 0,
-		.level = false
+		.level = false,
+		.color = LedColor(255, 255, 255)
 	},
 	// Solid
 	Shape
 	{
 		.segments = nullptr,
 		.count = 0,
-		.level = true
+		.level = true,
+		.color = LedColor(0, 255, 255)
 	},
 	// Blink1Hz
 	Shape
 	{
 		.segments = kBlink1Hz,
 		.count = 2,
-		.level = false
+		.level = false,
+		.color = LedColor(0, 0, 255)
 	},
 	// Blink5Hz
 	Shape
 	{
 		.segments = kBlink5Hz,
 		.count = 2,
-		.level = false
+		.level = false,
+		.color = LedColor(255, 200, 0)
 	},
 	// Heartbeat3s
 	Shape
 	{
 		.segments = kHeartbeat3s,
 		.count = 2,
-		.level = false
+		.level = false,
+		.color = LedColor(0, 255, 0)
 	},
 	// DoubleBlink
 	Shape
 	{
 		.segments = kDoubleBlink,
 		.count = 4,
-		.level = false
+		.level = false,
+		.color = LedColor(255, 0, 255)
+	},
+	// BatteryEmpty
+	Shape
+	{
+		.segments = kBlink5Hz,
+		.count = 2,
+		.level = false,
+		.color = LedColor(255, 0, 0)
 	}
 };
+
+static_assert(std::size(kShapes) == static_cast<size_t>(LedPattern::BatteryEmpty) + 1, "kShapes: one shape per LedPattern, in its order");
 
 const Shape& shapeOf(LedPattern pattern)
 {
@@ -89,15 +111,20 @@ uint32_t periodOf(const Shape& shape)
 
 }  // namespace
 
-LedIndicator::LedIndicator(DigitalOut& pin, bool activeLow)
-	: pin(pin), activeLow(activeLow)
+LedIndicator::LedIndicator(Led& output)
+	: output(output)
 {
+}
+
+LedColor LedIndicator::colorOf(LedPattern pattern)
+{
+	return shapeOf(pattern).color;
 }
 
 void LedIndicator::setup()
 {
-	pin.setup();
-	writePin();
+	output.setup();
+	showColor();
 }
 
 void LedIndicator::update(uint32_t dtMs)
@@ -111,7 +138,7 @@ void LedIndicator::update(uint32_t dtMs)
 
 	flickerLeftMs = flickerLeftMs > dtMs ? flickerLeftMs - dtMs : 0;
 
-	writePin();
+	showColor();
 }
 
 void LedIndicator::set(LedPattern pattern)
@@ -133,6 +160,11 @@ void LedIndicator::flicker()
 bool LedIndicator::isOn() const
 {
 	return patternOn() != (flickerLeftMs > 0);
+}
+
+LedColor LedIndicator::color() const
+{
+	return isOn() ? colorOf(current) : LedColor();
 }
 
 bool LedIndicator::patternOn() const
@@ -159,9 +191,9 @@ bool LedIndicator::patternOn() const
 	return false;
 }
 
-void LedIndicator::writePin()
+void LedIndicator::showColor()
 {
-	pin.write(isOn() != activeLow);
+	output.show(color());
 }
 
 }  // namespace w2b
