@@ -216,8 +216,8 @@ uint32_t nowMs = 0;
 
 ConfigData homeConfig()
 {
-	return ConfigData(DeviceConfig("relay-1", LogLevel::Info, w2b::defaultTimeZone(), false, DeviceConfig::kDefaultHeartbeatS,
-		DeviceConfig::kUncalibratedBatteryScalePpm), WifiConfig("Home", "correct horse", std::nullopt), {});
+	return ConfigData(DeviceConfig("relay-1", LogLevel::Info, w2b::defaultTimeZone(), false, DeviceConfig::kDefaultBleTxPowerDbm,
+		DeviceConfig::kDefaultHeartbeatS, DeviceConfig::kUncalibratedBatteryScalePpm), WifiConfig("Home", "correct horse", std::nullopt), {});
 }
 
 // data becomes the running configuration, as a load at boot or a saved change does.

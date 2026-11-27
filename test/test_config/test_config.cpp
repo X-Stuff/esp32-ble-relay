@@ -34,16 +34,16 @@ uint32_t ip(const char* text)
 
 ConfigData dhcpConfig()
 {
-	return ConfigData(DeviceConfig("w2b", LogLevel::Info, zone("UTC"), false, DeviceConfig::kDefaultHeartbeatS,
-		DeviceConfig::kUncalibratedBatteryScalePpm), WifiConfig("", "", std::nullopt), {});
+	return ConfigData(DeviceConfig("w2b", LogLevel::Info, zone("UTC"), false, DeviceConfig::kDefaultBleTxPowerDbm,
+		DeviceConfig::kDefaultHeartbeatS, DeviceConfig::kUncalibratedBatteryScalePpm), WifiConfig("", "", std::nullopt), {});
 }
 
 ConfigData staticConfig()
 {
 	const StaticIpConfig address(ip("192.168.0.50"), ip("192.168.0.1"), ip("255.255.255.0"), ip("192.168.0.1"));
 
-	return ConfigData(DeviceConfig("relay-2", LogLevel::Debug, zone("Europe/Berlin"), false, DeviceConfig::kDefaultHeartbeatS,
-		DeviceConfig::kUncalibratedBatteryScalePpm), WifiConfig("Home Net", "correct horse", address), {});
+	return ConfigData(DeviceConfig("relay-2", LogLevel::Debug, zone("Europe/Berlin"), false, DeviceConfig::kDefaultBleTxPowerDbm,
+		DeviceConfig::kDefaultHeartbeatS, DeviceConfig::kUncalibratedBatteryScalePpm), WifiConfig("Home Net", "correct horse", address), {});
 }
 
 // out starts as dhcpConfig(), so a failed read that leaves it untouched shows.
@@ -63,8 +63,8 @@ bool hostnameOk(const std::string& hostname)
 {
 	std::string error;
 
-	return DeviceConfig(hostname.c_str(), LogLevel::Info, zone("UTC"), false, DeviceConfig::kDefaultHeartbeatS,
-		DeviceConfig::kUncalibratedBatteryScalePpm).validate(error);
+	return DeviceConfig(hostname.c_str(), LogLevel::Info, zone("UTC"), false, DeviceConfig::kDefaultBleTxPowerDbm,
+		DeviceConfig::kDefaultHeartbeatS, DeviceConfig::kUncalibratedBatteryScalePpm).validate(error);
 }
 
 bool wifiOk(const std::string& ssid, const std::string& password)
@@ -95,8 +95,8 @@ void tearDown()
 
 static void test_serialized_layout()
 {
-	TEST_ASSERT_EQUAL_STRING("{\"schema\":1,\"device\":{\"hostname\":\"w2b\",\"log_level\":\"info\",\"timezone\":\"UTC\",\"use_random_ble_address\":false,\"heartbeat_s\":15,"
-		"\"battery_scale_ppm\":1000000},\"wifi\":{\"ssid\":\"\",\"password\":\"\",\"static\":null},\"rules\":[]}",
+	TEST_ASSERT_EQUAL_STRING("{\"schema\":1,\"device\":{\"hostname\":\"w2b\",\"log_level\":\"info\",\"timezone\":\"UTC\",\"use_random_ble_address\":false,"
+		"\"ble_tx_power_dbm\":0,\"heartbeat_s\":15,\"battery_scale_ppm\":1000000},\"wifi\":{\"ssid\":\"\",\"password\":\"\",\"static\":null},\"rules\":[]}",
 		JsonText::write(dhcpConfig()).c_str());
 
 	TEST_ASSERT_TRUE(contains(JsonText::write(staticConfig()),
@@ -287,6 +287,30 @@ static void test_random_ble_address_is_a_bool_and_kept_when_missing()
 	TEST_ASSERT_EQUAL_STRING("device.use_random_ble_address: expected true or false", error.c_str());
 }
 
+static void test_ble_tx_power_must_be_a_level_of_the_chip()
+{
+	ConfigData out = dhcpConfig();
+	std::string error;
+	const auto power = [](int dbm)
+		{
+			return "{\"schema\":1,\"device\":{\"ble_tx_power_dbm\":" + std::to_string(dbm) + "}}";
+		};
+
+	TEST_ASSERT_TRUE_MESSAGE(parse(power(DeviceConfig::kMinBleTxPowerDbm), out, error), error.c_str());
+	TEST_ASSERT_EQUAL(DeviceConfig::kMinBleTxPowerDbm, out.device().bleTxPowerDbm());
+	TEST_ASSERT_TRUE_MESSAGE(parse(power(DeviceConfig::kMinBleTxPowerDbm + DeviceConfig::kBleTxPowerStepDbm), out, error), error.c_str());
+	TEST_ASSERT_TRUE_MESSAGE(parse(power(DeviceConfig::kMaxBleTxPowerDbm), out, error), error.c_str());
+
+	// between two levels, a step below the lowest, a step above the highest
+	TEST_ASSERT_FALSE(parse(power(DeviceConfig::kMinBleTxPowerDbm + 1), out, error));
+	TEST_ASSERT_TRUE(contains(error, "device.ble_tx_power_dbm: "));
+	TEST_ASSERT_FALSE(parse(power(DeviceConfig::kMinBleTxPowerDbm - DeviceConfig::kBleTxPowerStepDbm), out, error));
+	TEST_ASSERT_FALSE(parse(power(DeviceConfig::kMaxBleTxPowerDbm + DeviceConfig::kBleTxPowerStepDbm), out, error));
+
+	TEST_ASSERT_FALSE(parse("{\"schema\":1,\"device\":{\"ble_tx_power_dbm\":\"loud\"}}", out, error));
+	TEST_ASSERT_EQUAL_STRING("device.ble_tx_power_dbm: expected a whole number from -128 to 127", error.c_str());
+}
+
 static void test_heartbeat_period_is_kept_and_limited()
 {
 	ConfigData out = dhcpConfig();
@@ -354,12 +378,12 @@ static void test_validate_prefixes_the_section()
 	std::string error;
 	const StaticIpConfig badMask(ip("10.0.0.2"), ip("10.0.0.1"), ip("255.0.255.0"), 0);
 
-	TEST_ASSERT_FALSE(ConfigData(DeviceConfig("-x", LogLevel::Info, zone("UTC"), false, DeviceConfig::kDefaultHeartbeatS,
-		DeviceConfig::kUncalibratedBatteryScalePpm), WifiConfig("", "", std::nullopt), {}).validate(error));
+	TEST_ASSERT_FALSE(ConfigData(DeviceConfig("-x", LogLevel::Info, zone("UTC"), false, DeviceConfig::kDefaultBleTxPowerDbm,
+		DeviceConfig::kDefaultHeartbeatS, DeviceConfig::kUncalibratedBatteryScalePpm), WifiConfig("", "", std::nullopt), {}).validate(error));
 	TEST_ASSERT_TRUE(contains(error, "device.hostname: "));
 
-	TEST_ASSERT_FALSE(ConfigData(DeviceConfig("w2b", LogLevel::Info, zone("UTC"), false, DeviceConfig::kDefaultHeartbeatS,
-		DeviceConfig::kUncalibratedBatteryScalePpm), WifiConfig("", "", badMask), {}).validate(error));
+	TEST_ASSERT_FALSE(ConfigData(DeviceConfig("w2b", LogLevel::Info, zone("UTC"), false, DeviceConfig::kDefaultBleTxPowerDbm,
+		DeviceConfig::kDefaultHeartbeatS, DeviceConfig::kUncalibratedBatteryScalePpm), WifiConfig("", "", badMask), {}).validate(error));
 	TEST_ASSERT_EQUAL_STRING("wifi.static.subnet: \"255.0.255.0\" is not a subnet mask", error.c_str());
 
 	TEST_ASSERT_TRUE(staticConfig().validate(error));
@@ -445,6 +469,7 @@ int main()
 	RUN_TEST(test_battery_scale_is_kept_and_limited);
 	RUN_TEST(test_timezone_must_be_a_known_zone_and_is_kept_when_missing);
 	RUN_TEST(test_random_ble_address_is_a_bool_and_kept_when_missing);
+	RUN_TEST(test_ble_tx_power_must_be_a_level_of_the_chip);
 	RUN_TEST(test_invalid_values_fail_with_their_path_and_leave_out_untouched);
 	RUN_TEST(test_validate_prefixes_the_section);
 	RUN_TEST(test_hostname_rules);

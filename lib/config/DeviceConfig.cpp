@@ -6,9 +6,30 @@
 namespace w2b
 {
 
-DeviceConfig::DeviceConfig(const Hostname& hostname, LogLevel logLevel, const TimeZone& zone, bool useRandomBleAddress, uint16_t heartbeatS,
-	uint32_t batteryScalePpm)
-	: name(hostname), level(logLevel), zone(&zone), randomBleAddress(useRandomBleAddress), heartbeatPeriodS(heartbeatS),
+namespace
+{
+
+// "-12, -9, ..., 9": every BLE transmit power level of the chip
+std::string bleTxPowerLevelsText()
+{
+	std::string text;
+
+	for (int dbm = DeviceConfig::kMinBleTxPowerDbm; dbm <= DeviceConfig::kMaxBleTxPowerDbm; ++dbm)
+	{
+		if (DeviceConfig::isBleTxPowerLevel(dbm))
+		{
+			text += (text.empty() ? "" : ", ") + std::to_string(dbm);
+		}
+	}
+
+	return text;
+}
+
+}  // namespace
+
+DeviceConfig::DeviceConfig(const Hostname& hostname, LogLevel logLevel, const TimeZone& zone, bool useRandomBleAddress, int8_t bleTxPowerDbm,
+	uint16_t heartbeatS, uint32_t batteryScalePpm)
+	: name(hostname), level(logLevel), zone(&zone), randomBleAddress(useRandomBleAddress), bleTxPower(bleTxPowerDbm), heartbeatPeriodS(heartbeatS),
 		batteryScale(batteryScalePpm)
 {
 }
@@ -18,6 +39,12 @@ bool DeviceConfig::validate(std::string& error) const
 	if (!name.fits() || !isValidHostname(name.c_str()))
 	{
 		error = "hostname: \"" + std::string(name.c_str()) + "\" must be 1-63 letters, digits or hyphens, no hyphen at either end";
+		return false;
+	}
+
+	if (!isBleTxPowerLevel(bleTxPower))
+	{
+		error = "ble_tx_power_dbm: " + std::to_string(bleTxPower) + " is not a level of this chip: " + bleTxPowerLevelsText();
 		return false;
 	}
 
@@ -43,6 +70,7 @@ void DeviceConfig::toJson(JsonObject& json) const
 	json["log_level"] = logLevelName(level);
 	json["timezone"] = zone->name();
 	json["use_random_ble_address"] = randomBleAddress;
+	json["ble_tx_power_dbm"] = bleTxPower;
 	json["heartbeat_s"] = heartbeatPeriodS;
 	json["battery_scale_ppm"] = batteryScale;
 }
@@ -54,7 +82,8 @@ bool DeviceConfig::fromJson(const JsonObjectConst& json, std::string& error)
 
 	if (!readOptionalString(json, "hostname", name, error) || !readOptionalText(json, "log_level", levelName, error) ||
 		!readOptionalText(json, "timezone", zoneName, error) || !readOptionalBool(json, "use_random_ble_address", randomBleAddress, error) ||
-		!readOptionalUint(json, "heartbeat_s", heartbeatPeriodS, error) || !readOptionalUint(json, "battery_scale_ppm", batteryScale, error))
+		!readOptionalInt(json, "ble_tx_power_dbm", bleTxPower, error) || !readOptionalUint(json, "heartbeat_s", heartbeatPeriodS, error) ||
+		!readOptionalUint(json, "battery_scale_ppm", batteryScale, error))
 	{
 		return false;
 	}
@@ -81,7 +110,7 @@ bool DeviceConfig::fromJson(const JsonObjectConst& json, std::string& error)
 bool DeviceConfig::operator==(const DeviceConfig& other) const
 {
 	return name == other.name && level == other.level && zone == other.zone && randomBleAddress == other.randomBleAddress &&
-		heartbeatPeriodS == other.heartbeatPeriodS && batteryScale == other.batteryScale;
+		bleTxPower == other.bleTxPower && heartbeatPeriodS == other.heartbeatPeriodS && batteryScale == other.batteryScale;
 }
 
 }  // namespace w2b

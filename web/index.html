@@ -153,6 +153,16 @@ use as soon as saved.</p>
 <p id="devicemsg"></p>
 </div>
 <div class="card">
+<h3>BLE transmit power</h3>
+<p class="muted">How strong the relay sends over BLE.<br>
+More power helps when a scan finds the device, but the relay cannot connect to it.
+It does not help when no scan finds the device.<br>
+More power uses more current: with a weak power supply the relay may restart.<br>
+In use from the next scan and connection. A device that is connected now may keep the old power until it connects again.</p>
+<div class="toolbar"><label for="txpower">Power</label><select class="form-control" id="txpower"></select><button type="button" class="btn btn-primary" id="savetxpower">Save</button></div>
+<p id="txpowermsg"></p>
+</div>
+<div class="card">
 <h3>Battery</h3>
 <p class="muted">Type the battery's voltage as a multimeter shows it, and the relay scales its readings to match. Reset uses the
 divider's ratio alone. In use from the next reading.</p>
@@ -1469,25 +1479,33 @@ async function loadConfig()
 	catch (e)
 	{
 		$('devicemsg').textContent = 'Reading the log level and heartbeat failed: ' + e.message;
+		$('txpowermsg').textContent = 'Reading the transmit power failed: ' + e.message;
 	}
 }
 
-// The level names and the heartbeat limit come from the relay, so the page repeats none of its values.
-async function loadDevice()
+// Fills a select with one option per value, the text from label(value), and selects current.
+function fillSelect(select, values, label, current)
 {
-	const device = await call('/api/config/device');
-	const select = $('loglevel');
 	select.innerHTML = '';
 
-	for (const level of device.levels)
+	for (const value of values)
 	{
 		const option = document.createElement('option');
-		option.value = level;
-		option.textContent = level;
+		option.value = String(value);
+		option.textContent = label(value);
 		select.appendChild(option);
 	}
 
-	select.value = device.log_level;
+	select.value = String(current);
+}
+
+// The level names, the transmit power levels and the heartbeat limit come from the relay, so the page repeats none of its values.
+async function loadDevice()
+{
+	const device = await call('/api/config/device');
+
+	fillSelect($('loglevel'), device.levels, (level) => level, device.log_level);
+	fillSelect($('txpower'), device.ble_tx_power_levels, (dbm) => dbm + ' dBm', device.ble_tx_power_dbm);
 	$('heartbeat').value = device.heartbeat_s;
 	$('heartbeat').max = device.limits.heartbeat_s;
 
@@ -1527,17 +1545,15 @@ function calibrateToMeasured()
 	calibrateBattery(Math.round(volts * 1000));
 }
 
-async function saveDevice()
+// body: the device settings to change; say: shows a message in the card; saved: the message once saved.
+async function putDevice(body, say, saved)
 {
-	const say = (text) => { $('devicemsg').textContent = text; };
-	const body = { log_level: $('loglevel').value, heartbeat_s: Number($('heartbeat').value) };
-
 	say('Saving...');
 
 	try
 	{
 		await call('/api/config/device', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-		say((await followSave()) === 'saved' ? 'Saved; in use.' : 'Saving failed on the relay; its log has the reason.');
+		say((await followSave()) === 'saved' ? saved : 'Saving failed on the relay; its log has the reason.');
 	}
 	catch (e)
 	{
@@ -1545,6 +1561,18 @@ async function saveDevice()
 	}
 
 	loadConfig();
+}
+
+function saveDevice()
+{
+	putDevice({ log_level: $('loglevel').value, heartbeat_s: Number($('heartbeat').value) }, (text) => { $('devicemsg').textContent = text; },
+		'Saved; in use.');
+}
+
+function saveTxPower()
+{
+	putDevice({ ble_tx_power_dbm: Number($('txpower').value) }, (text) => { $('txpowermsg').textContent = text; },
+		'Saved; in use from the next scan and connection.');
 }
 
 let zonesLoaded = false;
@@ -1836,6 +1864,7 @@ $('reload').onclick = loadConfig;
 $('import').onclick = importConfig;
 $('savetz').onclick = saveTimeZone;
 $('savedevice').onclick = saveDevice;
+$('savetxpower').onclick = saveTxPower;
 $('calibrate').onclick = calibrateToMeasured;
 $('resetbattery').onclick = () => calibrateBattery(0);
 $('upload').onclick = upload;

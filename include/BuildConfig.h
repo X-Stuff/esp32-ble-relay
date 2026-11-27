@@ -63,6 +63,12 @@
 #define DEFAULT_USE_RANDOM_BLE_ADDRESS false
 #endif
 
+// a new configuration's BLE transmit power, dBm: the ESP32 controller's own default; one of the chip's levels, BLE_TX_POWER_MIN_DBM
+// to BLE_TX_POWER_MAX_DBM
+#ifndef DEFAULT_BLE_TX_POWER_DBM
+#define DEFAULT_BLE_TX_POWER_DBM 3
+#endif
+
 // the logger's RAM ring, bytes
 #ifndef LOG_RING_BYTES
 #define LOG_RING_BYTES 8192

@@ -156,7 +156,7 @@ lines with mature Arduino libraries.
 | Flash | 80 MHz, QIO: `board_build.f_flash = 80000000L`, `board_build.flash_mode = qio` in the Lite's env, the same from the S3's board file; a serial upload applies them |
 | Monitor | 115200, `monitor_filters = esp32_exception_decoder`. Opening the port resets the Lite through its USB-serial chip, so the monitor shows the whole boot. The S3's USB Serial/JTAG does not; its env adds `reset_on_open` (`monitor/filter_reset_on_open.py`), which holds RTS for 0.2 s with DTR low once a session, setting DTR again after each RTS change, since usbser.sys on Windows sends the lines only with a DTR change. The port stays through that reset |
 | Libraries | NimBLE-Arduino 2.5.1; ESP32Async ESPAsyncWebServer 3.12.1 and AsyncTCP 3.5.0; ArduinoJson 7.4.3; x-stuff SimpleProfiler 1.1.0 (its counters compile in with `ENABLE_PROFILE=1`, printing through `PROFILER_LOG_FUNCTION=printf`; off in a release build); the core's LittleFS, ESPmDNS, DNSServer, Update, WiFi |
-| Build flags | `[common]`, every env: `FW_VERSION`, `HTTP_PORT=80`, `CONFIG_BT_NIMBLE_MAX_CONNECTIONS=9` (its `ble_connections`). `[esp32]`, every board env: `CORE_DEBUG_LEVEL=3`, `USE_ESP_IDF_LOG`, `ARDUHAL_ESP_LOG_TAG="arduino"`, `LOG_LOCAL_LEVEL=3` (section 13), `CONFIG_NIMBLE_CPP_LOG_LEVEL=2`, `CONFIG_ASYNC_TCP_STACK_SIZE=8192`. Lite: the LED pair, the battery trio, NimBLE central and observer only (`CONFIG_BT_NIMBLE_ROLE_PERIPHERAL_DISABLED`, `..._BROADCASTER_DISABLED`). S3: `build_unflags` the 9 and `CONFIG_BT_NIMBLE_MAX_CONNECTIONS=3`, `BTDM_CONTROLLER_BLE_MAX_CONN_LIMIT=BT_CTRL_BLE_MAX_ACT_LIMIT` for `main.cpp`'s check, `ARDUINO_USB_MODE=1` (`Serial` on the USB Serial/JTAG), the LED pair |
+| Build flags | `[common]`, every env: `FW_VERSION`, `HTTP_PORT=80`, `CONFIG_BT_NIMBLE_MAX_CONNECTIONS=9` (its `ble_connections`), the ESP32's BLE transmit power levels `BLE_TX_POWER_MIN_DBM=-12` and `BLE_TX_POWER_MAX_DBM=9` (its `ble_tx_power`). `[esp32]`, every board env: `CORE_DEBUG_LEVEL=3`, `USE_ESP_IDF_LOG`, `ARDUHAL_ESP_LOG_TAG="arduino"`, `LOG_LOCAL_LEVEL=3` (section 13), `CONFIG_NIMBLE_CPP_LOG_LEVEL=2`, `CONFIG_ASYNC_TCP_STACK_SIZE=8192`. Lite: the LED pair, the battery trio, NimBLE central and observer only (`CONFIG_BT_NIMBLE_ROLE_PERIPHERAL_DISABLED`, `..._BROADCASTER_DISABLED`). S3: `build_unflags` the 9 and `CONFIG_BT_NIMBLE_MAX_CONNECTIONS=3`, `build_unflags` the ESP32's levels and `BLE_TX_POWER_MIN_DBM=-24`, `BLE_TX_POWER_MAX_DBM=20`, `DEFAULT_BLE_TX_POWER_DBM=9` (the controller's own default), `BTDM_CONTROLLER_BLE_MAX_CONN_LIMIT=BT_CTRL_BLE_MAX_ACT_LIMIT` for `main.cpp`'s check, `ARDUINO_USB_MODE=1` (`Serial` on the USB Serial/JTAG), the LED pair |
 | Not used | WiFiManager (its synchronous web server conflicts with the async one); ElegantOTA |
 | Size, firmware 0.3.3 | static RAM 76 KB (23 %), flash 77 % of the 1920 KB slot |
 
@@ -168,7 +168,7 @@ One rule is one relay. `/config.json` on LittleFS, with a `schema` version
 ```json
 {
   "schema": 1,
-  "device": { "hostname": "w2b", "log_level": "debug", "timezone": "UTC", "use_random_ble_address": false, "heartbeat_s": 15, "battery_scale_ppm": 1000000 },
+  "device": { "hostname": "w2b", "log_level": "debug", "timezone": "UTC", "use_random_ble_address": false, "ble_tx_power_dbm": 3, "heartbeat_s": 15, "battery_scale_ppm": 1000000 },
   "wifi": { "ssid": "...", "password": "...", "static": null },
   "rules": [
     {
@@ -204,8 +204,12 @@ keeps the old one.
 
 Device and WiFi: hostname an RFC 1123 label; `log_level` error, warn, info
 or debug; `timezone` a zone of `lib/time/TimeZones`; `use_random_ble_address`
-the relay's own BLE address type (section 6); `heartbeat_s` seconds between
-two health lines, 0 none, at most `DeviceConfig::kMaxHeartbeatS`;
+the relay's own BLE address type (section 6); `ble_tx_power_dbm` the power
+BLE scans, connects and connections send at (section 6), one of the chip's
+levels: `DeviceConfig::kBleTxPowerStepDbm` apart from `BLE_TX_POWER_MIN_DBM`
+on, and `BLE_TX_POWER_MAX_DBM` itself; a new configuration takes
+`DEFAULT_BLE_TX_POWER_DBM`, the controller's own default; `heartbeat_s`
+seconds between two health lines, 0 none, at most `DeviceConfig::kMaxHeartbeatS`;
 `battery_scale_ppm` the factor on the battery's voltage through the divider,
 parts per million, `kUncalibratedBatteryScalePpm` none, at most
 `kMaxBatteryCorrectionPpm` (10 %) away from it. SSID up to 32 bytes; password
@@ -367,6 +371,13 @@ Link management:
   The page always shows the resolved UUIDs and their properties.
 - **Own address**: public by default; `device.use_random_ble_address` makes
   it NimBLE's random static one. The boot log and `/api/status` show it.
+- **Transmit power**: `device.ble_tx_power_dbm`, set after NimBLE starts and
+  after each change (`BleTxPower`): for scans and the controller's default,
+  which covers the connect and every connection; a link already up may keep
+  its power until it connects again. The log shows the power the controller
+  reports for scans. More power helps the device hear the relay, not the
+  relay hear the device: a device a scan finds but the relay cannot connect
+  to, not a device no scan finds.
 - **Connection parameters**: the peripheral's.
 - **Connections**: `CONFIG_BT_NIMBLE_MAX_CONNECTIONS`, one per enabled rule's
   device, the last for the probe.
@@ -425,8 +436,8 @@ One page, `web/index.html` (vanilla JS, no framework, no build step beyond
   the relays by name with their link.
 - **Log**: follows `/api/log`, pause, clear view.
 - **Config**: the configuration read-only, Export, Import, time zone, log
-  level and heartbeat; the battery's calibration: the voltage a multimeter
-  shows, Calibrate, Reset.
+  level and heartbeat, BLE transmit power from the relay's levels; the
+  battery's calibration: the voltage a multimeter shows, Calibrate, Reset.
 - **Firmware**: both slots, upload with a progress bar, Restart.
 
 The page sends one request at a time, each waiting for the one before it.
@@ -462,7 +473,7 @@ redirects to the page (captive portal).
 | `GET /api/config` | the running configuration without the WiFi password. LAN only |
 | `GET /api/config/export`, `POST /api/config/import` | the whole configuration, WiFi password included, as the download `<hostname>-config.json`. Import: JSON (415 otherwise), at most `ConfigStore::kMaxBytes`; `schema` required, keys left out keep their values, `rules` replaces every rule; 202, 400 with `error`, 409 while another change saves; saved, then a restart after `RestartService::kDelayMs`. LAN only |
 | `PUT /api/config/timezone` | `{"timezone": "Europe/Berlin"}`; 202, 400 when unknown, 409, 415; saved and in use at once. LAN only |
-| `GET /api/config/device`, `PUT /api/config/device` | `GET` `{log_level, heartbeat_s, battery_scale_ppm, battery_mv, levels, limits: {heartbeat_s}}`; `PUT` `{log_level, heartbeat_s}`, a key left out keeps its value, `hostname`, `timezone`, `use_random_ble_address` and `battery_scale_ppm` refused (400); 202, 400, 409, 415; the level in use once saved. LAN only |
+| `GET /api/config/device`, `PUT /api/config/device` | `GET` `{log_level, heartbeat_s, battery_scale_ppm, battery_mv, levels, ble_tx_power_dbm, ble_tx_power_levels, limits: {heartbeat_s}}`, `ble_tx_power_levels` every level of the chip; `PUT` `{log_level, heartbeat_s, ble_tx_power_dbm}`, a key left out keeps its value, `hostname`, `timezone`, `use_random_ble_address` and `battery_scale_ppm` refused (400); 202, 400, 409, 415; the level in use once saved, the transmit power from the next scan and connect. LAN only |
 | `PUT /api/config/battery` | `{"millivolts": N}`, the battery's actual voltage: the scale that makes the uncalibrated reading N, so a second calibration replaces the first; 0 sets it back to none. 202, 400 (also beyond `kMaxBatteryCorrectionPpm`), 409 while the relay reads no battery or another change saves, 415; in use from the next reading once saved. LAN only |
 | `GET /api/config/save` | `{save}` of the last import, time zone or rule change: idle, pending, saved, failed. LAN only |
 | `GET /api/timezones` | `{zones}`, every zone name, sorted. LAN only |

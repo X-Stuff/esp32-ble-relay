@@ -41,6 +41,8 @@
 static_assert(CONFIG_BT_NIMBLE_MAX_CONNECTIONS >= 2 && CONFIG_BT_NIMBLE_MAX_CONNECTIONS <= BTDM_CONTROLLER_BLE_MAX_CONN_LIMIT,
 	"CONFIG_BT_NIMBLE_MAX_CONNECTIONS: one for discovery, at least one for the rules, at most the ESP32 controller's limit");
 
+static_assert(w2b::DeviceConfig::isBleTxPowerLevel(DEFAULT_BLE_TX_POWER_DBM), "DEFAULT_BLE_TX_POWER_DBM: a level of the chip, see DeviceConfig");
+
 namespace
 {
 
@@ -58,7 +60,7 @@ w2b::DeviceConfig defaultDevice()
 	const w2b::TimeZone* zone = w2b::findTimeZone(DEFAULT_TIMEZONE);
 
 	return w2b::DeviceConfig(DEFAULT_HOSTNAME, level, zone != nullptr ? *zone : w2b::defaultTimeZone(), DEFAULT_USE_RANDOM_BLE_ADDRESS,
-		w2b::DeviceConfig::kDefaultHeartbeatS, w2b::DeviceConfig::kUncalibratedBatteryScalePpm);
+		DEFAULT_BLE_TX_POWER_DBM, w2b::DeviceConfig::kDefaultHeartbeatS, w2b::DeviceConfig::kUncalibratedBatteryScalePpm);
 }
 
 char logStorage[LOG_RING_BYTES];

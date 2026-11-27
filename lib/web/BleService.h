@@ -18,7 +18,8 @@ public:
 	// config: holds the hostname, NimBLE's GAP device name, which a connected device can read; scanner, discovery: run the scans, probes
 	BleService(AsyncWebServer& server, const Config& config, BleScanner& scanner, BleDiscovery& discovery);
 
-	// Starts NimBLE, host and controller, and waits until they are in sync; then adds the routes. Before every other BLE module's setup.
+	// Starts NimBLE, host and controller, waits until they are in sync and sets the configured BLE transmit power; then adds the
+	// routes. Before every other BLE module's setup.
 	void setup() override;
 
 private:

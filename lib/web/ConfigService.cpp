@@ -11,6 +11,7 @@
 #include <ESPAsyncWebServer.h>
 
 #include "Battery.h"
+#include "BleTxPower.h"
 #include "ConfigStore.h"
 #include "DeviceConfig.h"
 #include "JsonMembers.h"
@@ -28,7 +29,7 @@ namespace
 // {"timezone": "..."}: the longest zone name is 30 characters
 constexpr size_t kMaxZoneBodyBytes = 256;
 
-// {"log_level": "debug", "heartbeat_s": 3600}
+// {"log_level": "debug", "heartbeat_s": 3600, "ble_tx_power_dbm": -24}
 constexpr size_t kMaxDeviceBodyBytes = 256;
 
 // {"millivolts": 4200}
@@ -255,8 +256,8 @@ void ConfigService::handleTimeZone(AsyncWebServerRequest* request, JsonVariant& 
 		[zone](ConfigData& newConfig, std::string& /*error*/)
 		{
 			const DeviceConfig& device = newConfig.device();
-			newConfig.setDevice(
-				DeviceConfig(device.hostname(), device.logLevel(), *zone, device.useRandomBleAddress(), device.heartbeatS(), device.batteryScalePpm()));
+			newConfig.setDevice(DeviceConfig(device.hostname(), device.logLevel(), *zone, device.useRandomBleAddress(), device.bleTxPowerDbm(),
+				device.heartbeatS(), device.batteryScalePpm()));
 			return true;
 		},
 		[this, zone]
@@ -285,6 +286,18 @@ void ConfigService::handleDeviceGet(AsyncWebServerRequest* request) const
 	for (LogLevel level : LogLevels)
 	{
 		levels.add(logLevelName(level));
+	}
+
+	doc["ble_tx_power_dbm"] = device.bleTxPowerDbm();
+
+	JsonArray powers = doc["ble_tx_power_levels"].to<JsonArray>();
+
+	for (int dbm = DeviceConfig::kMinBleTxPowerDbm; dbm <= DeviceConfig::kMaxBleTxPowerDbm; ++dbm)
+	{
+		if (DeviceConfig::isBleTxPowerLevel(dbm))
+		{
+			powers.add(dbm);
+		}
 	}
 
 	doc["limits"]["heartbeat_s"] = DeviceConfig::kMaxHeartbeatS;
@@ -316,7 +329,9 @@ void ConfigService::handleDevicePut(AsyncWebServerRequest* request, JsonVariant&
 		}
 	}
 
-	submit(request, "log level and heartbeat",
+	const bool txPowerGiven = !isMissing(body, "ble_tx_power_dbm");
+
+	submit(request, "device settings",
 		[&body](ConfigData& newConfig, std::string& reason)
 		{
 			DeviceConfig device = newConfig.device();
@@ -329,9 +344,15 @@ void ConfigService::handleDevicePut(AsyncWebServerRequest* request, JsonVariant&
 			newConfig.setDevice(device);
 			return true;
 		},
-		[this]
+		[this, txPowerGiven]
 		{
-			Logger::setLevel(config().device().logLevel());
+			const DeviceConfig device = config().device();
+			Logger::setLevel(device.logLevel());
+
+			if (txPowerGiven)
+			{
+				BleTxPower::apply(device.bleTxPowerDbm());
+			}
 		});
 }
 
@@ -377,8 +398,8 @@ void ConfigService::handleBattery(AsyncWebServerRequest* request, JsonVariant& j
 		[scalePpm](ConfigData& newConfig, std::string& /*error*/)
 		{
 			const DeviceConfig& device = newConfig.device();
-			newConfig.setDevice(
-				DeviceConfig(device.hostname(), device.logLevel(), device.timeZone(), device.useRandomBleAddress(), device.heartbeatS(), scalePpm));
+			newConfig.setDevice(DeviceConfig(device.hostname(), device.logLevel(), device.timeZone(), device.useRandomBleAddress(),
+				device.bleTxPowerDbm(), device.heartbeatS(), scalePpm));
 			return true;
 		},
 		[scalePpm]

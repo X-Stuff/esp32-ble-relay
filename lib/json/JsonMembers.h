@@ -87,6 +87,30 @@ bool readOptionalUint(const JsonObjectConst& json, const char* key, T& value, st
 	return true;
 }
 
+// Optional whole number member, negative too, that fits T (int8_t, int16_t, int32_t); missing or null keeps value. The range a field
+// allows is its class's validate() business.
+template <typename T>
+bool readOptionalInt(const JsonObjectConst& json, const char* key, T& value, std::string& error)
+{
+	JsonVariantConst member = json[key];
+
+	if (member.isNull())
+	{
+		return true;
+	}
+
+	if (!member.is<T>())
+	{
+		error = std::string(key) + ": expected a whole number from " + std::to_string(std::numeric_limits<T>::min()) + " to " +
+			std::to_string(std::numeric_limits<T>::max());
+		return false;
+	}
+
+	value = member.as<T>();
+
+	return true;
+}
+
 // Name of an enum value; choices lists the names in the order of the values.
 template <typename E, size_t N>
 const char* choiceName(E value, const char* const (&choices)[N])

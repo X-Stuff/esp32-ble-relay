@@ -94,8 +94,8 @@ BleAddress address(const char* text)
 
 ConfigData emptyConfig()
 {
-	return ConfigData(DeviceConfig("w2b", LogLevel::Info, w2b::defaultTimeZone(), false, DeviceConfig::kDefaultHeartbeatS,
-		DeviceConfig::kUncalibratedBatteryScalePpm), WifiConfig("", "", std::nullopt), {});
+	return ConfigData(DeviceConfig("w2b", LogLevel::Info, w2b::defaultTimeZone(), false, DeviceConfig::kDefaultBleTxPowerDbm,
+		DeviceConfig::kDefaultHeartbeatS, DeviceConfig::kUncalibratedBatteryScalePpm), WifiConfig("", "", std::nullopt), {});
 }
 
 bool parseConfig(const std::string& rules, ConfigData& out, std::string& error)

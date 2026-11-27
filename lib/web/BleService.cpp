@@ -12,6 +12,7 @@
 #include "BleDeviceBase.h"
 #include "BleDiscovery.h"
 #include "BleScanner.h"
+#include "BleTxPower.h"
 #include "Config.h"
 #include "JsonMembers.h"
 #include "Logger.h"
@@ -106,6 +107,8 @@ void BleService::setup()
 		const NimBLEAddress own = NimBLEDevice::getAddress();
 		Logger::info(kTag, "NimBLE running as central and observer, %s address %s, up to %u connections",
 			own.getType() == BLE_ADDR_RANDOM ? "random" : "public", own.toString().c_str(), (unsigned)CONFIG_BT_NIMBLE_MAX_CONNECTIONS);
+
+		BleTxPower::apply(device.bleTxPowerDbm());
 	}
 	else
 	{

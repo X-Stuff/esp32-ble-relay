@@ -111,8 +111,8 @@ const w2b::TimeZone& utc()
 
 DeviceConfig defaultDevice()
 {
-	return DeviceConfig("w2b", LogLevel::Info, utc(), false, DeviceConfig::kDefaultHeartbeatS,
-		DeviceConfig::kUncalibratedBatteryScalePpm);
+	return DeviceConfig("w2b", LogLevel::Info, utc(), false, DeviceConfig::kDefaultBleTxPowerDbm,
+		DeviceConfig::kDefaultHeartbeatS, DeviceConfig::kUncalibratedBatteryScalePpm);
 }
 
 ConfigData defaults()
@@ -122,8 +122,8 @@ ConfigData defaults()
 
 ConfigData homeConfig()
 {
-	return ConfigData(DeviceConfig("relay", LogLevel::Info, utc(), false, DeviceConfig::kDefaultHeartbeatS,
-		DeviceConfig::kUncalibratedBatteryScalePpm), WifiConfig("Home", "secret123", std::nullopt), {});
+	return ConfigData(DeviceConfig("relay", LogLevel::Info, utc(), false, DeviceConfig::kDefaultBleTxPowerDbm,
+		DeviceConfig::kDefaultHeartbeatS, DeviceConfig::kUncalibratedBatteryScalePpm), WifiConfig("Home", "secret123", std::nullopt), {});
 }
 
 std::string defaultsJson()
@@ -280,8 +280,8 @@ static void test_save_refuses_an_invalid_config()
 	FakeFileSystem fs;
 	fs.files[ConfigStore::kPath] = homeJson();
 	ConfigStore store(fs);
-	const ConfigData bad(DeviceConfig("relay", LogLevel::Info, utc(), false, DeviceConfig::kDefaultHeartbeatS,
-		DeviceConfig::kUncalibratedBatteryScalePpm), WifiConfig("Home", "short", std::nullopt), {});
+	const ConfigData bad(DeviceConfig("relay", LogLevel::Info, utc(), false, DeviceConfig::kDefaultBleTxPowerDbm,
+		DeviceConfig::kDefaultHeartbeatS, DeviceConfig::kUncalibratedBatteryScalePpm), WifiConfig("Home", "short", std::nullopt), {});
 
 	TEST_ASSERT_FALSE(store.save(bad));
 	TEST_ASSERT_EQUAL_INT(0, fs.writes);
@@ -348,8 +348,8 @@ static void test_partial_file_takes_missing_keys_from_the_defaults()
 	FakeFileSystem fs;
 	fs.files[ConfigStore::kPath] = "{\"schema\":1,\"wifi\":{\"ssid\":\"Home\",\"password\":\"secret123\"}}";
 	ConfigStore store(fs);
-	const DeviceConfig start("fromdefaults", LogLevel::Warn, utc(), false, DeviceConfig::kDefaultHeartbeatS,
-		DeviceConfig::kUncalibratedBatteryScalePpm);
+	const DeviceConfig start("fromdefaults", LogLevel::Warn, utc(), false, DeviceConfig::kDefaultBleTxPowerDbm,
+		DeviceConfig::kDefaultHeartbeatS, DeviceConfig::kUncalibratedBatteryScalePpm);
 	ConfigData out = defaults();
 
 	TEST_ASSERT_EQUAL(static_cast<int>(Result::Loaded), static_cast<int>(store.load(start, out)));

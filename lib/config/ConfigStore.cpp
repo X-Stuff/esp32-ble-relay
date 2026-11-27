@@ -226,8 +226,8 @@ void ConfigStore::logSummary(const ConfigData& config) const
 {
 	const DeviceConfig& device = config.device();
 
-	Logger::info(kTag, "device hostname %s, log level %s, time zone %s, %s BLE address", device.hostname().c_str(),
-		logLevelName(device.logLevel()), device.timeZone().name(), device.useRandomBleAddress() ? "random" : "public");
+	Logger::info(kTag, "device hostname %s, log level %s, time zone %s, %s BLE address, BLE TX power %d dBm", device.hostname().c_str(),
+		logLevelName(device.logLevel()), device.timeZone().name(), device.useRandomBleAddress() ? "random" : "public", device.bleTxPowerDbm());
 
 	logWifi(config.wifi());
 	logRules(config.rules());

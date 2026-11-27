@@ -69,8 +69,8 @@ const w2b::TimeZone& zone(const char* name)
 
 ConfigData homeConfig()
 {
-	return ConfigData(DeviceConfig("relay", LogLevel::Info, zone("UTC"), false, DeviceConfig::kDefaultHeartbeatS,
-		DeviceConfig::kUncalibratedBatteryScalePpm), WifiConfig("Home", "secret123", std::nullopt), {});
+	return ConfigData(DeviceConfig("relay", LogLevel::Info, zone("UTC"), false, DeviceConfig::kDefaultBleTxPowerDbm,
+		DeviceConfig::kDefaultHeartbeatS, DeviceConfig::kUncalibratedBatteryScalePpm), WifiConfig("Home", "secret123", std::nullopt), {});
 }
 
 void loadHome(Config& config)
@@ -94,8 +94,8 @@ Config::Edit zoneEdit(const char* name)
 		}
 
 		const DeviceConfig& device = newConfig.device();
-		newConfig.setDevice(
-			DeviceConfig(device.hostname(), device.logLevel(), *found, device.useRandomBleAddress(), device.heartbeatS(), device.batteryScalePpm()));
+		newConfig.setDevice(DeviceConfig(device.hostname(), device.logLevel(), *found, device.useRandomBleAddress(), device.bleTxPowerDbm(),
+			device.heartbeatS(), device.batteryScalePpm()));
 
 		return true;
 	};
