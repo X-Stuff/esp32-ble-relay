@@ -337,6 +337,21 @@ function isShortUuid(uuid, short)
 	return shortUuid(uuid) === short;
 }
 
+// The 128-bit form of uuid, lower case: a 16- or 32-bit UUID on the Bluetooth base (lib/ble/BleUuid to128Bit), any other as it is.
+function longUuid(uuid)
+{
+	const u = (uuid || '').trim().toLowerCase();
+	const tail = '-0000-1000-8000-00805f9b34fb';
+
+	return /^[0-9a-f]{4}$/.test(u) ? '0000' + u + tail : /^[0-9a-f]{8}$/.test(u) ? u + tail : u;
+}
+
+// The same UUID in any form: fee7, 0000fee7 and 0000fee7-0000-1000-8000-00805f9b34fb (lib/ble/BleUuid equals).
+function sameUuid(a, b)
+{
+	return longUuid(a) === longUuid(b);
+}
+
 // "180a Device Information": uuid with the Bluetooth SIG's name of it in names (web/ble-names.js), uuid alone without one
 function named(uuid, names)
 {
@@ -489,8 +504,8 @@ function characteristicText(characteristic)
 // the characteristics of the service in the form, from the probed device; null when it was not read
 function serviceCharacteristics()
 {
-	const uuid = field('service').value.trim().toLowerCase();
-	const service = gatt && gatt.find((s) => s.uuid === uuid);
+	const uuid = field('service').value;
+	const service = gatt && gatt.find((s) => sameUuid(s.uuid, uuid));
 
 	return service ? service.characteristics : null;
 }
@@ -531,7 +546,7 @@ function choose(name, list, fallback)
 {
 	const input = field(name);
 	const usable = list.filter((item) => !isFed4(item.uuid));
-	const chosen = usable.find((item) => item.uuid === input.value.trim().toLowerCase()) || fallback || usable[0];
+	const chosen = usable.find((item) => sameUuid(item.uuid, input.value)) || fallback || usable[0];
 	$('f_' + name + 'pick').value = chosen ? chosen.uuid : '';
 	input.value = chosen ? chosen.uuid : '';
 }
@@ -593,7 +608,7 @@ function syncChannel(channel, list)
 	fillPick(channel, list, characteristicText, 'none: this service has no characteristics').disabled = false;
 	choose(channel, list, picked);
 	help.textContent = 'The service\'s characteristics with their properties; FED4, the AT-command channel, cannot be chosen.';
-	showBits(channel, list.find((c) => c.uuid === field(channel).value), 'none chosen');
+	showBits(channel, list.find((c) => sameUuid(c.uuid, field(channel).value)), 'none chosen');
 }
 
 // The service and characteristic fields follow the probed device and the modes; the FED4 warning follows what the form would save.
